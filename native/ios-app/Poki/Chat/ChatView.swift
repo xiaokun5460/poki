@@ -762,7 +762,7 @@ final class ShownEntriesCache {
     private var cached: [ChatEntry] = []
 
     func entries(from entries: [ChatEntry], revealed: UUID?) -> [ChatEntry] {
-        if hasCached, self.revealed == revealed, source.isTriviallyIdentical(to: entries) {
+        if hasCached, self.revealed == revealed, source == entries {
             return cached
         }
         source = entries
@@ -778,7 +778,7 @@ private final class TranscriptLayoutCache {
     private var cached = TranscriptLayout([])
 
     func layout(for entries: [ChatEntry]) -> TranscriptLayout {
-        if !self.entries.isTriviallyIdentical(to: entries) {
+        if self.entries != entries {
             self.entries = entries
             cached = TranscriptLayout(entries)
         }
@@ -1681,7 +1681,7 @@ struct ComposerInputView: View {
     /// Something to send: words, or pictures on their own.
     private var canSend: Bool { hasText || !attachments.isEmpty }
 
-    var body: some View {
+    private var composerBase: some View {
         VStack(alignment: .leading, spacing: 8) {
             if !attachments.isEmpty {
                 AttachmentStrip(attachments: attachments) { item in
@@ -1782,6 +1782,10 @@ struct ComposerInputView: View {
         .animation(reduceMotion ? nil : .snappy(duration: 0.26), value: adding)
         .animation(TalkMotion.enter, value: talking)
         .animation(TalkMotion.enter, value: needsKey)
+    }
+
+    private var composerMotion: some View {
+        composerBase
         .onChange(of: voice.isOn, initial: true) { _, on in talkStarted = on ? Date() : nil }
         // Talk with Poki with no voice key, from the field's button, a link or Poki's profile: what it is
         // missing. The keyboard goes down: the field it belongs to is not on screen.
@@ -1806,6 +1810,10 @@ struct ComposerInputView: View {
         .animation(.snappy, value: running)
         .animation(.snappy, value: attachments)
         .animation(.snappy, value: problem)
+    }
+
+    private var composerNotices: some View {
+        composerMotion
         // Everything the field has to say goes to the one notice slot above it.
         .onChange(of: needsKey) { _, needs in
             if needs { postVoiceKeyNotice() } else { notices.clear(Self.voiceKeyNotice) }
@@ -1838,6 +1846,10 @@ struct ComposerInputView: View {
         .onDisappear { if !isSettingsPreview { dictation.stop(model) } }
         .sensoryFeedback(.selection, trigger: previewTaps)
         .sensoryFeedback(.impact(weight: .light), trigger: sends)
+    }
+
+    private var composerTasks: some View {
+        composerNotices
         .task(id: problem) {
             guard problem != nil else { return }
             try? await Task.sleep(for: .seconds(3))
@@ -1859,6 +1871,10 @@ struct ComposerInputView: View {
             allAppsAfterAdding = false
             showingAllApps = true
         }) { addSheet }
+    }
+
+    private var composerPresenters: some View {
+        composerTasks
         .onAppear { _ = MCPConnectors.shared }
         .onChange(of: focused) { _, now in if !now { mentions.update(nil) } }
         .sheet(isPresented: $showingAllApps, onDismiss: {
@@ -1878,6 +1894,10 @@ struct ComposerInputView: View {
                 onClose: { showingAllApps = false }
             )
         }
+    }
+
+    private var composerConversation: some View {
+        composerPresenters
         .onChange(of: conversationID) {
             sent = nil
             resumeEditing = false
@@ -1901,6 +1921,10 @@ struct ComposerInputView: View {
                 focused = true
             }
         }
+    }
+
+    var body: some View {
+        composerConversation
         #if DEBUG && targetEnvironment(simulator)
         .onAppear { if !isSettingsPreview, let item = TestAttachment.take() { attachments.append(item) } }
         // Screenshots of talking, from a simulator's development build: `-pokiTalk needs-key` (Talk with

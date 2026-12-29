@@ -187,8 +187,8 @@ runs:
               MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" \
               POKI_SIRI_TOOLS_FLAG="$POKI_SIRI_TOOLS_FLAG" \
               > "build/app-$edition.log" 2>&1; then
-            echo "::error::xcodebuild failed; last 200 log lines follow"
-            tail -n 200 "build/app-$edition.log"
+            echo "::error::xcodebuild failed; compiler errors follow"
+            grep -n -E ': (error|fatal error):|BUILD FAILED|The following build commands failed' "build/app-$edition.log" | tail -n 120 || tail -n 200 "build/app-$edition.log"
             exit 1
           fi
           grep -E "BUILD (SUCCEEDED|FAILED)|\*\* " "build/app-$edition.log" | tail -n 20 || true
