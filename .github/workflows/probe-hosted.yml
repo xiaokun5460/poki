@@ -1,17 +1,32 @@
 name: Probe hosted macOS runner
-on: workflow_dispatch
+on:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  intel:
+  diagnose-spm:
     runs-on: macos-15-intel
-    timeout-minutes: 10
+    timeout-minutes: 25
     steps:
-      - name: Report runner and Xcode
+      - uses: actions/checkout@v4
+        with:
+          ref: build/intel-fallback
+      - name: Resolve Swift packages with Xcode 26.3 and show the full error
+        shell: bash
         run: |
-          sw_vers
-          uname -m
-          ls -d /Applications/Xcode*.app
+          set -uo pipefail
+          sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
           xcodebuild -version
-          df -h /
-          sysctl -n hw.memsize hw.ncpu
+          xcrun --sdk iphoneos --show-sdk-version
+          native/ios-app/scripts/make-assets.sh
+          command -v xcodegen >/dev/null || brew install xcodegen
+          xcodegen generate --spec native/ios-app/project.yml
+          xcodegen generate --spec native/ios-app/project-external.yml
+          mkdir -p build
+          xcodebuild -resolvePackageDependencies -project native/ios-app/PokiExternal.xcodeproj -scheme Poki -derivedDataPath build/diag > build/resolve.log 2>&1
+          rc=$?
+          echo "resolve exit=$rc"
+          grep -n -i -E 'error|warning: unable|requires|unsupported|failed|could not|toolchain|version' build/resolve.log | tail -n 80 || true
+          echo '--- last 100 lines ---'
+          tail -n 100 build/resolve.log
+          exit $rc
