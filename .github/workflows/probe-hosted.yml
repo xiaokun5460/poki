@@ -1,11 +1,16 @@
 name: Probe hosted macOS runner
-on: workflow_dispatch
+on:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   probe:
-    runs-on: macos-latest
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, xcode-27-xlarge]
     steps:
       - name: Report runner and Xcode
         run: |
