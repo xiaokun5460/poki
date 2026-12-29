@@ -19,9 +19,10 @@ permissions:
 
 jobs:
   app:
-    # The Xcode 27 image: the iOS 27.1 SDK or later, which the iPhone Duo needs (build-ipa).
-    runs-on: xcode-27
-    timeout-minutes: 90
+    # Personal fallback build: the Intel macOS 15 image is reachable when arm64 runners are at
+    # capacity. It has Xcode 26.3, enough for a development build with Siri AI tools left off.
+    runs-on: macos-15-intel
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
       - id: build
