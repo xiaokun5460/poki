@@ -363,7 +363,7 @@ struct RootView: View {
         .modifier(AutomationNotices())
     }
 
-    var body: some View {
+    private var rootBase: some View {
         Group {
             if let message = model.signer.installMessage {
                 UpdateFinishView(message: message, needsReopen: model.signer.needsReopen)
@@ -391,6 +391,10 @@ struct RootView: View {
             .presentationSizing(.page)
             .presentationDragIndicator(.visible)
         }
+    }
+
+    private var announcementsBound: some View {
+        rootBase
         .onChange(of: curtain) { _, stillUp in
             if !stillUp { scheduleWhatsNewIfDue() }
         }
@@ -411,6 +415,10 @@ struct RootView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Tint.page.ignoresSafeArea())
+    }
+
+    private var launchBound: some View {
+        announcementsBound
         .modifier(LaunchLayers(curtain: $curtain, welcome: $welcome, link: $welcomeLink, firstFrame: { timestamp in
             startupLog?.frameDisplayed(at: timestamp, glassDeferred: glassDeferred)
             firstFrameDisplayed = true
@@ -422,6 +430,10 @@ struct RootView: View {
         // The welcome is an overlay in this window, so one alert serves it and the app.
         .modifier(LinkAskAlert())
         .modifier(MacPairingStatusBanner())
+    }
+
+    private var overlaysBound: some View {
+        launchBound
         .onGeometryChange(for: CGFloat?.self) { geometry in
             let width = geometry.size.width
             guard width >= Self.regularSidebarWidth + 1 + Self.minimumChatWidth else { return nil }
@@ -433,6 +445,10 @@ struct RootView: View {
             if !model.computerPrepared { LoopbackShortcut.shared.start(model: model) }
             InProcessProbe.shared.startFromLaunchArguments(model: model)
         }
+    }
+
+    private var connectionBound: some View {
+        overlaysBound
         .alert(model.connectionAsk.map { AppLocalization.text(LocalizedStringResource("Allow \($0.client) to connect?")) } ?? "",
                isPresented: Binding(get: { model.connectionAsk != nil }, set: { if !$0 { model.answerConnection(false) } }),
                presenting: model.connectionAsk) { _ in
@@ -453,6 +469,10 @@ struct RootView: View {
         .onChange(of: renewDue, initial: true) { _, due in if due { renewAsk = true } }
         .onChange(of: renewAsk) { _, up in if !up { scheduleWhatsNewIfDue() } }
         .task { if model.signer.handedAtLaunch { afterSetup = true } }
+    }
+
+    private var promptsBound: some View {
+        connectionBound
         .onChange(of: scenePhase, initial: true) { _, phase in
             if phase == .active {
                 sceneHasBeenActive = true
@@ -489,6 +509,10 @@ struct RootView: View {
                 for window in scene.windows { AppInterfaceSize.apply(interfaceSize, to: window) }
             }
         }
+    }
+
+    var body: some View {
+        promptsBound
         .task(id: typeSize) {
             await Task.yield()
             guard !Task.isCancelled else { return }

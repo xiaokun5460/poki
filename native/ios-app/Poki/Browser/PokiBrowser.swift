@@ -314,10 +314,12 @@ extension PokiBrowser: WKNavigationDelegate, WKUIDelegate {
             AppLog.shared.add("browser", "refused a navigation to a local address")
             return .cancel
         }
+        #if compiler(>=6.4)
         if #available(iOS 27.0, *), navigationAction.targetFrame?.isMainFrame == true,
            let navigation = navigationAction.mainFrameNavigation {
             approveMainFrameNavigation(navigation)
         }
+        #endif
         #if DEBUG
         if navigationAction.targetFrame?.isMainFrame == true { didAllowMainFrameForTesting?() }
         #endif
