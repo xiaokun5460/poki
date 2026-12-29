@@ -1,0 +1,17 @@
+name: Probe hosted macOS runner
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: Report runner and Xcode
+        run: |
+          sw_vers
+          uname -m
+          ls -d /Applications/Xcode*.app
+          xcodebuild -version
+          df -h /
+          sysctl -n hw.memsize hw.ncpu
