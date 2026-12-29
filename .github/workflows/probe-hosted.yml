@@ -3,8 +3,8 @@ on: workflow_dispatch
 permissions:
   contents: read
 jobs:
-  probe:
-    runs-on: macos-latest
+  intel:
+    runs-on: macos-15-intel
     timeout-minutes: 10
     steps:
       - name: Report runner and Xcode
