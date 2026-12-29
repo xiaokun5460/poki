@@ -16,14 +16,26 @@ public struct Rect: Equatable, Sendable {
     public var maxY: Double { y + height }
     public var area: Double { max(0, width) * max(0, height) }
     public var isEmpty: Bool { width <= 0 || height <= 0 }
+    /// Accessibility frameworks can report CGRect.null or CGRect.infinite for an element that has
+    /// no usable on-screen geometry. Never let such a frame reach integer geometry or a signature.
+    public var hasFiniteValues: Bool {
+        x.isFinite && y.isFinite && width.isFinite && height.isFinite
+    }
     public func contains(_ p: (x: Double, y: Double)) -> Bool { x <= p.x && p.x <= maxX && y <= p.y && p.y <= maxY }
     public func intersection(_ o: Rect) -> Rect {
         let left = max(x, o.x), top = max(y, o.y), right = min(maxX, o.maxX), bottom = min(maxY, o.maxY)
         return Rect(x: left, y: top, width: max(0, right - left), height: max(0, bottom - top))
     }
     public func intersects(_ o: Rect) -> Bool { !intersection(o).isEmpty }
-    /// x, y, width and height rounded to whole points.
-    var described: String { "[\(Int(x.rounded())),\(Int(y.rounded())),\(Int(width.rounded())),\(Int(height.rounded()))]" }
+    /// x, y, width and height rounded to whole points. `Int(_:)` traps on NaN, infinity and
+    /// out-of-range values; diagnostics and screen signatures must stay total for every Double.
+    var described: String {
+        func whole(_ value: Double) -> String {
+            guard let rounded = Int(exactly: value.rounded()) else { return String(value) }
+            return String(rounded)
+        }
+        return "[\(whole(x)),\(whole(y)),\(whole(width)),\(whole(height))]"
+    }
 }
 
 /// One element of the accessibility tree, flattened.
@@ -250,7 +262,7 @@ func flatten(_ root: JSON) -> [Element] {
         let frame = Rect(x: r?["x"]?.double ?? 0, y: r?["y"]?.double ?? 0, width: r?["width"]?.double ?? 0, height: r?["height"]?.double ?? 0)
         let visible = node["isVisible"]?.bool ?? true
         var index: Int?
-        if depth > 0, visible, frame.width > 0, frame.height > 0 {
+        if depth > 0, visible, frame.hasFiniteValues, frame.width > 0, frame.height > 0 {
             let type = (node["type"]?.string ?? "Other").replacingOccurrences(of: "XCUIElementType", with: "")
             let name = node["name"]?.text
             index = out.count
@@ -289,7 +301,7 @@ private func flattenXMLFoundation(_ data: Data) -> (elements: [Element], root: (
             let visible = attributes["visible"].map { $0 == "true" } ?? true
             if depth == 0 { root = (attributes["label"], attributes["name"]) }
             var index: Int?
-            if depth > 0, visible, frame.width > 0, frame.height > 0 {
+            if depth > 0, visible, frame.hasFiniteValues, frame.width > 0, frame.height > 0 {
                 let type = name.replacingOccurrences(of: "XCUIElementType", with: "")
                 let id = attributes["name"]
                 index = out.count
@@ -559,7 +571,7 @@ private func flattenXMLFast(_ data: Data) -> (elements: [Element], root: (label:
                 let place = counter
                 if depth == 0 { root = (attrLabel, attrName) }
                 var index: Int?
-                if depth > 0, visible, w > 0, h > 0 {
+                if depth > 0, visible, x.isFinite, y.isFinite, w.isFinite, h.isFinite, w > 0, h > 0 {
                     let typeStart = hasPrefixASCII(tagStart, tagEnd, "XCUIElementType") ? tagStart + 15 : tagStart
                     let type: String
                     if typeStart == tagStart {
