@@ -37,14 +37,14 @@ jobs:
           path: out/
           if-no-files-found: error
       # Only main's caches reach other branches and tags; a branch's own help its next run.
-      - if: steps.build.outputs.rust-hit != 'true'
+      - if: always() && steps.build.outputs.rust-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: |
             ~/.cargo/registry
             native/launcher/target
           key: ${{ steps.build.outputs.rust-key }}
-      - if: steps.build.outputs.codex-voice-hit != 'true'
+      - if: always() && steps.build.outputs.codex-voice-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: |

@@ -102,6 +102,33 @@ runs:
         key: ipa-xcode27-${{ steps.toolchain.outputs.xcode-build }}-${{ steps.toolchain.outputs.sdk-build }}-${{ github.sha }}
         restore-keys: ipa-xcode27-${{ steps.toolchain.outputs.xcode-build }}-${{ steps.toolchain.outputs.sdk-build }}-
 
+    # Fail fast, before the expensive Rust builds, if SwiftPM cannot resolve the pinned graph.
+    # The preflight uses the same DerivedData directory as the external build below.
+    - name: Preflight Swift package resolution
+      shell: bash
+      run: |
+        set -euo pipefail
+        sh native/ios-app/scripts/check-history-boundary.sh native/ios-app/Poki/History
+        native/ios-app/scripts/make-assets.sh
+        command -v xcodegen >/dev/null || brew install xcodegen
+        xcodegen generate --spec native/ios-app/project-external.yml
+        mkdir -p build/app-external
+        for attempt in 1 2 3; do
+          echo "Resolving Swift packages (attempt $attempt of 3)"
+          if xcodebuild -resolvePackageDependencies \
+            -project native/ios-app/PokiExternal.xcodeproj -scheme Poki \
+            -derivedDataPath build/app-external > build/preflight-resolve.log 2>&1; then
+            tail -n 20 build/preflight-resolve.log
+            echo "Swift packages resolved on attempt $attempt"
+            exit 0
+          fi
+          echo "::warning::Swift package resolution attempt $attempt failed"
+          tail -n 100 build/preflight-resolve.log
+          sleep 10
+        done
+        echo "::error::Swift package resolution failed after 3 attempts"
+        exit 1
+
     - name: PokiLauncher (Rust static library for the phone)
       if: steps.rust.outputs.cache-hit != 'true'
       shell: bash
@@ -153,13 +180,18 @@ runs:
           ipa=Poki-unsigned.ipa
           if [ "$edition" = external ]; then project=PokiExternal; ipa=Poki-external-unsigned.ipa; fi
           echo "::group::$edition edition"
-          xcodebuild build \
-            -project "native/ios-app/$project.xcodeproj" -scheme Poki -configuration Release \
-            -destination generic/platform=iOS -derivedDataPath "build/app-$edition" \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO ARCHS=arm64 \
-            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" \
-            POKI_SIRI_TOOLS_FLAG="$POKI_SIRI_TOOLS_FLAG" \
-            2>&1 | tee "build/app-$edition.log" | grep --line-buffered -E "error:|BUILD (SUCCEEDED|FAILED)|\*\* |^=== BUILD TARGET|^PhaseScriptExecution |^SwiftDriver |^Ld "
+          if ! xcodebuild build \
+              -project "native/ios-app/$project.xcodeproj" -scheme Poki -configuration Release \
+              -destination generic/platform=iOS -derivedDataPath "build/app-$edition" \
+              CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO ARCHS=arm64 \
+              MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" \
+              POKI_SIRI_TOOLS_FLAG="$POKI_SIRI_TOOLS_FLAG" \
+              > "build/app-$edition.log" 2>&1; then
+            echo "::error::xcodebuild failed; last 200 log lines follow"
+            tail -n 200 "build/app-$edition.log"
+            exit 1
+          fi
+          grep -E "BUILD (SUCCEEDED|FAILED)|\*\* " "build/app-$edition.log" | tail -n 20 || true
           native/ios-app/scripts/package-app.sh \
             "build/app-$edition/Build/Products/Release-iphoneos/Poki.app" \
             "$edition" "out/$ipa" "$VERSION" "$BUILD"
